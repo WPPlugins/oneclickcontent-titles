@@ -1,21 +1,19 @@
 <?php
 /**
- * The admin-specific functionality of the plugin concerning settings.
- *
- * Defines the plugin name, version, and methods for interacting with the OpenAI API.
- *
- * @link       https://oneclickcontent.com
- * @since      1.0.0
+ * OpenAI Helper class file for OneClickContent Titles plugin.
  *
  * @package    Occ_Titles
  * @subpackage Occ_Titles/admin
- * @author     James Wilson <info@oneclickcontent.com>
+ * @author     OneClickContent <support@oneclickcontent.com>
  */
 
 /**
- * Class Occ_Titles_OpenAI_Helper
+ * The admin-specific functionality of the plugin concerning OpenAI.
  *
  * Provides methods for interacting with the OpenAI API.
+ *
+ * @link       https://oneclickcontent.com
+ * @since      1.0.0
  *
  * @package    Occ_Titles
  * @subpackage Occ_Titles/admin
@@ -23,304 +21,127 @@
 class Occ_Titles_OpenAI_Helper {
 
 	/**
-	 * Create a new thread in the OpenAI API.
+	 * Generate titles using the OpenAI API.
 	 *
-	 * @since 1.0.0
-	 * @param string $api_key The OpenAI API key.
-	 * @return string|null The thread ID or null if failed.
+	 * @since  1.0.0
+	 * @param  string $api_key The OpenAI API key.
+	 * @param  string $content The content to generate titles for.
+	 * @param  string $style   Optional style for the titles.
+	 * @return array|string    Array of titles if successful, error message if failed.
 	 */
-	public function create_thread( $api_key ) {
-		$response = wp_remote_post(
-			'https://api.openai.com/v1/threads',
+	public function generate_titles_openai( $api_key, $content, $style = '' ) {
+		$model = get_option( 'occ_titles_openai_model', 'gpt-4o-mini' );
+
+		// Build the system instruction.
+		$system_instruction  = 'You are an SEO expert and content writer. Your task is to generate exactly five SEO-optimized titles for the provided content. ';
+		$system_instruction .= 'Each title should be engaging, include relevant keywords, and be between 50-60 characters long. ';
+		$system_instruction .= 'Additionally, analyze the sentiment of each title (Positive, Negative, or Neutral).';
+
+		if ( ! empty( $style ) ) {
+			$system_instruction .= ' Use the following style for all titles: ' . ucfirst( $style ) . '.';
+		} else {
+			$system_instruction .= ' If no style is provided, choose the most suitable style from the following options: How-To, Listicle, Question, Command, ';
+			$system_instruction .= 'Intriguing Statement, News Headline, Comparison, Benefit-Oriented, Storytelling, and Problem-Solution.';
+		}
+
+		$system_instruction .= " Return the response as valid JSON in the following exact format:\n";
+		$system_instruction .= "[\n";
+		$system_instruction .= "  { \"index\": 1, \"text\": \"Title 1 content\", \"style\": \"Style\", \"sentiment\": \"Sentiment\", \"keywords\": [\"keyword1\", \"keyword2\"] },\n";
+		$system_instruction .= "  { \"index\": 2, \"text\": \"Title 2 content\", \"style\": \"Style\", \"sentiment\": \"Sentiment\", \"keywords\": [\"keyword1\", \"keyword2\"] },\n";
+		$system_instruction .= "  { \"index\": 3, \"text\": \"Title 3 content\", \"style\": \"Style\", \"sentiment\": \"Sentiment\", \"keywords\": [\"keyword1\", \"keyword2\"] },\n";
+		$system_instruction .= "  { \"index\": 4, \"text\": \"Title 4 content\", \"style\": \"Style\", \"sentiment\": \"Sentiment\", \"keywords\": [\"keyword1\", \"keyword2\"] },\n";
+		$system_instruction .= "  { \"index\": 5, \"text\": \"Title 5 content\", \"style\": \"Style\", \"sentiment\": \"Sentiment\", \"keywords\": [\"keyword1\", \"keyword2\"] }\n";
+		$system_instruction .= ']';
+
+		// Set the endpoint for chat completions.
+		$endpoint = 'https://api.openai.com/v1/chat/completions';
+
+		// Build the messages array.
+		$messages = array(
 			array(
-				'headers' => array(
-					'Content-Type'  => 'application/json',
-					'Authorization' => 'Bearer ' . $api_key,
-					'OpenAI-Beta'   => 'assistants=v2',
-				),
-				'body'    => '{}',
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
-			return null;
-		}
-
-		$response_body = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! isset( $response_body['id'] ) ) {
-			return null;
-		}
-
-		return $response_body['id'];
-	}
-
-	/**
-	 * Add a message and run the thread in the OpenAI API.
-	 *
-	 * @since 1.0.0
-	 * @param string $api_key      The OpenAI API key.
-	 * @param string $thread_id    The thread ID.
-	 * @param string $assistant_id The assistant ID.
-	 * @param string $query        The query to add as a message.
-	 * @return mixed The result of the run or an error message.
-	 */
-	public function add_message_and_run_thread( $api_key, $thread_id, $assistant_id, $query ) {
-		// Step 3: Add a message to the thread.
-		$message_api_url = "https://api.openai.com/v1/threads/{$thread_id}/messages";
-		$body            = wp_json_encode(
+				'role'    => 'system',
+				'content' => $system_instruction,
+			),
 			array(
 				'role'    => 'user',
-				'content' => $query,
-			)
+				'content' => "Here is the content:\n" . $content,
+			),
 		);
-		$response        = wp_remote_post(
-			$message_api_url,
+
+		$body = wp_json_encode(
 			array(
-				'headers' => array(
-					'Content-Type'  => 'application/json',
-					'Authorization' => 'Bearer ' . $api_key,
-					'OpenAI-Beta'   => 'assistants=v2',
-				),
-				'body'    => $body,
+				'model'       => $model,
+				'messages'    => $messages,
+				'max_tokens'  => 2000,
+				'temperature' => 0.7,
 			)
 		);
 
-		if ( is_wp_error( $response ) ) {
-			return 'Failed to add message.';
+		$args = array(
+			'headers' => array(
+				'Content-Type'  => 'application/json',
+				'Authorization' => 'Bearer ' . $api_key,
+			),
+			'body'    => $body,
+			'timeout' => 120,
+		);
+
+		// Remove the logging of request args entirely.
+		$args_log = $args;
+		if ( isset( $args_log['headers']['Authorization'] ) ) {
+			$args_log['headers']['Authorization'] = '[REDACTED]';
 		}
 
-		// Step 4: Run the thread.
-		$run_api_url = "https://api.openai.com/v1/threads/{$thread_id}/runs";
-		$body        = wp_json_encode(
-			array(
-				'assistant_id' => $assistant_id,
-			)
-		);
-		$response    = wp_remote_post(
-			$run_api_url,
-			array(
-				'headers' => array(
-					'Content-Type'  => 'application/json',
-					'Authorization' => 'Bearer ' . $api_key,
-					'OpenAI-Beta'   => 'assistants=v2',
-				),
-				'body'    => $body,
-			)
-		);
+		$response = wp_remote_post( $endpoint, $args );
 
 		if ( is_wp_error( $response ) ) {
-			return 'Failed to run thread.';
+			$error_message = 'Request error: ' . $response->get_error_message();
+			return $error_message;
 		}
 
-		$response_body    = wp_remote_retrieve_body( $response );
-		$decoded_response = json_decode( $response_body, true );
+		$response_body = wp_remote_retrieve_body( $response );
 
-		if ( 'queued' === $decoded_response['status'] || 'running' === $decoded_response['status'] ) {
-			return $this->wait_for_run_completion( $api_key, $decoded_response['id'], $thread_id );
-		} elseif ( 'completed' === $decoded_response['status'] ) {
-			return $this->fetch_messages_from_thread( $api_key, $thread_id );
+		$decoded = json_decode( $response_body, true );
+
+		// Check for the expected response from chat completions.
+		if ( isset( $decoded['choices'][0]['message']['content'] ) ) {
+			$json_text = trim( $decoded['choices'][0]['message']['content'] );
+
+			// Remove markdown code fences if present.
+			if ( strpos( $json_text, '```' ) === 0 ) {
+				$json_text = trim( preg_replace( '/^```(?:json)?(.*?)```$/s', '$1', $json_text ) );
+			}
+
+			$titles = json_decode( $json_text, true );
+			if ( json_last_error() === JSON_ERROR_NONE ) {
+				return $titles;
+			} else {
+				$json_error = 'JSON decode error: ' . json_last_error_msg() . '. Raw response: ' . $json_text;
+				return $json_error;
+			}
 		} else {
-			return 'Run failed or was cancelled.';
+			return 'Unexpected response format.';
 		}
 	}
 
 	/**
-	 * Wait for the run to complete in the OpenAI API.
+	 * Validates the OpenAI API key and fetches models for completions.
 	 *
-	 * @since 1.0.0
-	 * @param string $api_key   The OpenAI API key.
-	 * @param string $run_id    The run ID.
-	 * @param string $thread_id The thread ID.
-	 * @return mixed The run result or an error message.
+	 * @since  1.0.0
+	 * @param  string $api_key The API key to validate.
+	 * @return array|bool      List of models if successful, false otherwise.
 	 */
-	private function wait_for_run_completion( $api_key, $run_id, $thread_id ) {
-		$status_check_url = "https://api.openai.com/v1/threads/{$thread_id}/runs/{$run_id}";
-
-		$attempts     = 0;
-		$max_attempts = 20;
-
-		while ( $attempts < $max_attempts ) {
-			sleep( 5 );
-			$response = wp_remote_get(
-				$status_check_url,
-				array(
-					'headers' => array(
-						'Authorization' => 'Bearer ' . $api_key,
-						'OpenAI-Beta'   => 'assistants=v2',
-					),
-				)
-			);
-
-			if ( is_wp_error( $response ) ) {
-				return 'Failed to check run status.';
-			}
-
-			$response_body    = wp_remote_retrieve_body( $response );
-			$decoded_response = json_decode( $response_body, true );
-
-			if ( isset( $decoded_response['error'] ) ) {
-				return 'Error retrieving run status: ' . $decoded_response['error']['message'];
-			}
-
-			if ( isset( $decoded_response['status'] ) && 'completed' === $decoded_response['status'] ) {
-				$this->cancel_run( $api_key, $thread_id, $decoded_response['id'] );
-				return $this->fetch_messages_from_thread( $api_key, $thread_id );
-			} elseif ( isset( $decoded_response['status'] ) && ( 'failed' === $decoded_response['status'] || 'cancelled' === $decoded_response['status'] ) ) {
-				return 'Run failed or was cancelled.';
-			} elseif ( isset( $decoded_response['status'] ) && 'requires_action' === $decoded_response['status'] ) {
-				return $this->handle_requires_action( $api_key, $run_id, $thread_id, $decoded_response['required_action'] );
-			}
-
-			++$attempts;
-		}
-
-		return 'Run did not complete in expected time.';
-	}
-
-	/**
-	 * Handle required actions for the run.
-	 *
-	 * @since 1.0.0
-	 * @param string $api_key         The OpenAI API key.
-	 * @param string $run_id          The run ID.
-	 * @param string $thread_id       The thread ID.
-	 * @param array  $required_action The required action details.
-	 * @return mixed The run result or an error message.
-	 */
-	private function handle_requires_action( $api_key, $run_id, $thread_id, $required_action ) {
-		if ( 'submit_tool_outputs' === $required_action['type'] ) {
-			$tool_calls   = $required_action['submit_tool_outputs']['tool_calls'];
-			$tool_outputs = array();
-
-			foreach ( $tool_calls as $tool_call ) {
-				$output = wp_json_encode( array( 'success' => 'true' ) );
-
-				$tool_outputs[] = array(
-					'tool_call_id' => $tool_call['id'],
-					'output'       => $output,
-				);
-			}
-
-			$submit_tool_outputs_url = "https://api.openai.com/v1/threads/{$thread_id}/runs/{$run_id}/submit_tool_outputs";
-			$response                = wp_remote_post(
-				$submit_tool_outputs_url,
-				array(
-					'headers' => array(
-						'Authorization' => 'Bearer ' . $api_key,
-						'OpenAI-Beta'   => 'assistants=v2',
-						'Content-Type'  => 'application/json',
-					),
-					'body'    => wp_json_encode( array( 'tool_outputs' => $tool_outputs ) ),
-				)
-			);
-
-			if ( is_wp_error( $response ) ) {
-				return 'Failed to submit tool outputs.';
-			}
-
-			return $this->wait_for_run_completion( $api_key, $run_id, $thread_id );
-		}
-
-		return 'Unhandled requires_action.';
-	}
-
-	/**
-	 * Fetch messages from the thread.
-	 *
-	 * @since 1.0.0
-	 * @param string $api_key   The OpenAI API key.
-	 * @param string $thread_id The thread ID.
-	 * @return mixed The messages from the thread or an error message.
-	 */
-	public function fetch_messages_from_thread( $api_key, $thread_id ) {
-		$messages_url = "https://api.openai.com/v1/threads/{$thread_id}/messages";
-
-		$response = wp_remote_get(
-			$messages_url,
-			array(
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $api_key,
-					'Content-Type'  => 'application/json',
-					'OpenAI-Beta'   => 'assistants=v2',
-				),
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
-			return 'Failed to fetch messages.';
-		}
-
-		$response_body    = wp_remote_retrieve_body( $response );
-		$decoded_response = json_decode( $response_body, true );
-
-		if ( ! isset( $decoded_response['data'] ) ) {
-			return 'No messages found.';
-		}
-
-		$messages = array_map(
-			function ( $message ) {
-				foreach ( $message['content'] as $content ) {
-					if ( 'text' === $content['type'] ) {
-						return json_decode( $content['text']['value'], true );
-					}
-				}
-				return 'No text content.';
-			},
-			$decoded_response['data']
-		);
-
-		return $messages[0];
-	}
-
-	/**
-	 * Cancel the run when complete.
-	 *
-	 * @since 1.0.0
-	 * @param string $api_key   The OpenAI API key.
-	 * @param string $thread_id The thread ID.
-	 * @param string $run_id    The run ID.
-	 * @return mixed The result of the cancellation or an error message.
-	 */
-	private function cancel_run( $api_key, $thread_id, $run_id ) {
-		$cancel_url = "https://api.openai.com/v1/threads/{$thread_id}/runs/{$run_id}/cancel";
-		$response   = wp_remote_post(
-			$cancel_url,
-			array(
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $api_key,
-					'OpenAI-Beta'   => 'assistants=v2',
-					'Content-Type'  => 'application/json',
-				),
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
-			return 'Failed to cancel run.';
-		}
-
-		return 'Run cancelled successfully.';
-	}
-
-	/**
-	 * Checks if the given Assistant ID is valid.
-	 *
-	 * @since 1.0.0
-	 * @param string $assistant_id The Assistant ID to validate.
-	 * @param string $api_key      The OpenAI API key.
-	 * @return bool True if the Assistant ID is valid, false otherwise.
-	 */
-	public function occ_titles_is_assistant_valid( $assistant_id, $api_key ) {
-		if ( empty( $assistant_id ) || empty( $api_key ) ) {
+	public static function validate_openai_api_key( $api_key ) {
+		if ( empty( $api_key ) ) {
 			return false;
 		}
 
 		$response = wp_remote_get(
-			"https://api.openai.com/v1/assistants/{$assistant_id}",
+			'https://api.openai.com/v1/models',
 			array(
 				'headers' => array(
 					'Content-Type'  => 'application/json',
 					'Authorization' => 'Bearer ' . $api_key,
-					'OpenAI-Beta'   => 'assistants=v2',
 				),
 			)
 		);
@@ -332,10 +153,42 @@ class Occ_Titles_OpenAI_Helper {
 		$body = wp_remote_retrieve_body( $response );
 		$data = json_decode( $body, true );
 
-		if ( isset( $data['id'] ) && $data['id'] === $assistant_id ) {
-			return true;
+		if ( isset( $data['data'] ) && is_array( $data['data'] ) ) {
+			return array_map(
+				function ( $model ) {
+					return $model['id'];
+				},
+				$data['data']
+			);
+		}
+
+		return false;
+	}
+
+	/**
+	 * AJAX handler for validating the OpenAI API key.
+	 *
+	 * @since 1.0.0
+	 */
+	public function occ_titles_ajax_validate_openai_api_key() {
+		check_ajax_referer( 'occ_titles_ajax_nonce', 'nonce' );
+
+		$api_key = isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['api_key'] ) ) : '';
+		$models  = self::validate_openai_api_key( $api_key );
+
+		if ( $models ) {
+			wp_send_json_success(
+				array(
+					'message' => __( 'API key is valid.', 'oneclickcontent-titles' ),
+					'models'  => $models,
+				)
+			);
 		} else {
-			return false;
+			wp_send_json_error(
+				array(
+					'message' => __( 'Invalid API key.', 'oneclickcontent-titles' ),
+				)
+			);
 		}
 	}
 }

@@ -12,6 +12,8 @@
  * @subpackage Occ_Titles/includes
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * The core plugin class.
  *
@@ -66,13 +68,14 @@ class Occ_Titles {
 		if ( defined( 'OCC_TITLES_VERSION' ) ) {
 			$this->version = OCC_TITLES_VERSION;
 		} else {
-			$this->version = '1.0.0';
+			$this->version = '2.1.1';
 		}
 		$this->plugin_name = 'oneclickcontent-titles';
 
 		$this->load_dependencies();
 		$this->set_locale();
 		$this->define_admin_hooks();
+		$this->define_public_hooks();
 	}
 
 	/**
@@ -99,6 +102,9 @@ class Occ_Titles {
 		// The class responsible for defining internationalization functionality of the plugin.
 		require_once plugin_dir_path( __DIR__ ) . 'includes/class-occ-titles-i18n.php';
 
+		// The class responsible for logging plugin events and errors.
+		require_once plugin_dir_path( __DIR__ ) . 'includes/class-occ-titles-logger.php';
+
 		// The class responsible for defining all actions that occur in the admin area.
 		require_once plugin_dir_path( __DIR__ ) . 'admin/class-occ-titles-admin.php';
 
@@ -109,23 +115,22 @@ class Occ_Titles {
 		// The class responsible for defining settings actions that occur in the admin area.
 		require_once plugin_dir_path( __DIR__ ) . 'admin/class-occ-titles-settings.php';
 
+		// The class responsible for defining public-facing actions.
+		require_once plugin_dir_path( __DIR__ ) . 'public/class-occ-titles-public.php';
+
 		$this->loader = new Occ_Titles_Loader();
 	}
 
 	/**
-	 * Define the locale for this plugin for internationalization.
+	 * Define the locale handling for this plugin.
 	 *
-	 * Uses the Occ_Titles_I18n class to set the domain and to register the hook
-	 * with WordPress.
+	 * WordPress.org-hosted plugins load translations just in time, so no
+	 * manual textdomain bootstrap is required here.
 	 *
 	 * @since 1.0.0
 	 * @access private
 	 */
 	private function set_locale() {
-
-		$plugin_i18n = new Occ_Titles_I18n();
-
-		$this->loader->add_action( 'plugins_loaded', $plugin_i18n, 'load_plugin_textdomain' );
 	}
 
 	/**
@@ -137,6 +142,7 @@ class Occ_Titles {
 	private function define_admin_hooks() {
 		$plugin_admin    = new Occ_Titles_Admin( $this->get_plugin_name(), $this->get_version() );
 		$plugin_settings = new Occ_Titles_Settings();
+		$openai_helper   = new Occ_Titles_OpenAI_Helper();
 		$google_helper   = new Occ_Titles_Google_Helper();
 
 		$this->loader->add_action( 'admin_enqueue_scripts', $plugin_admin, 'enqueue_styles', 5 );
@@ -147,10 +153,25 @@ class Occ_Titles {
 		$this->loader->add_action( 'admin_menu', $plugin_settings, 'occ_titles_register_options_page' );
 		$this->loader->add_action( 'admin_init', $plugin_settings, 'occ_titles_register_settings' );
 		$this->loader->add_action( 'wp_ajax_occ_titles_generate_titles', $plugin_admin, 'generate_titles' );
+		$this->loader->add_action( 'wp_ajax_occ_titles_save_results', $plugin_admin, 'save_generated_results' );
+		$this->loader->add_action( 'wp_ajax_occ_titles_get_results', $plugin_admin, 'get_saved_results' );
+		$this->loader->add_action( 'wp_ajax_occ_titles_save_voice_sample', $plugin_admin, 'save_voice_sample' );
 		$this->loader->add_action( 'wp_ajax_occ_titles_auto_save', $plugin_settings, 'occ_titles_auto_save' );
-		$this->loader->add_action( 'wp_ajax_occ_titles_ajax_validate_openai_api_key', $plugin_admin, 'occ_titles_ajax_validate_openai_api_key' );
+		$this->loader->add_action( 'wp_ajax_occ_titles_ajax_validate_openai_api_key', $openai_helper, 'occ_titles_ajax_validate_openai_api_key' );
 		$this->loader->add_action( 'wp_ajax_occ_titles_ajax_validate_google_api_key', $google_helper, 'occ_titles_ajax_validate_google_api_key' );
-		$this->loader->add_action( 'admin_notices', $plugin_settings, 'display_admin_notices' );
+	}
+
+	/**
+	 * Register all of the hooks related to the public-facing functionality.
+	 *
+	 * @since 1.1.1
+	 * @access private
+	 */
+	private function define_public_hooks() {
+		$plugin_public = new Occ_Titles_Public( $this->get_plugin_name(), $this->get_version() );
+
+		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_public, 'enqueue_styles', 5 );
+		$this->loader->add_action( 'wp_enqueue_scripts', $plugin_public, 'enqueue_scripts', 5 );
 	}
 
 	/**

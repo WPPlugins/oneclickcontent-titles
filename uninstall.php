@@ -24,7 +24,13 @@
  * @package    Occ_Titles
  */
 
+defined( 'ABSPATH' ) || exit;
+
 // If uninstall not called from WordPress, then exit.
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
+
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-occ-titles-uninstaller.php';
+
+Occ_Titles_Uninstaller::uninstall();

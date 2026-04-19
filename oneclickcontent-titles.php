@@ -14,30 +14,25 @@
  * @wordpress-plugin
  * Plugin Name:       OneClickContent - Titles
  * Plugin URI:        https://oneclickcontent.com
- * Description:       Generate Titles
-
- * Version:           1.1.0
+ * Description:       Free AI title assistant for WordPress from the go-to bring-your-own-key AI plugin line. Use your own OpenAI or Google Gemini API key.
+ * Version:           2.1.1
  * Author:            James Wilson
  * Author URI:        https://oneclickcontent.com/
  * License:           GPL-2.0+
  * License URI:       http://www.gnu.org/licenses/gpl-2.0.txt
  * Text Domain:       oneclickcontent-titles
  * Domain Path:       /languages
- * GitHub Plugin URI: jwilson529/occ-titles
- * GitHub Plugin URI: https://github.com/jwilson529/occ-titles
+ * GitHub Plugin URI: https://github.com/jwilson529/oneclickcontent-titles
  */
 
 // If this file is called directly, abort.
-if ( ! defined( 'WPINC' ) ) {
-	die;
-}
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Currently plugin version.
- * Start at version 1.0.0 and use SemVer - https://semver.org
- * Rename this for your plugin and update it as you release new versions.
+ * Use SemVer - https://semver.org
  */
-define( 'OCC_TITLES_VERSION', '1.1.0' );
+define( 'OCC_TITLES_VERSION', '2.1.1' );
 
 /**
  * The code that runs during plugin activation.
